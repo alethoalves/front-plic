@@ -661,9 +661,30 @@ const TabelaRegistroAtividade = ({ params }) => {
     try {
       const data = await getRegistrosAtividadesExportByAno(params.tenant, params.ano);
       const planosExport = Array.isArray(data.planos) ? data.planos : [];
+      const atividadesExport = Array.isArray(data.atividades) ? data.atividades : [];
+
+      // Uma coluna por atividade (agrupada por formulário, mesmo critério da tela)
+      const grupos = atividadesExport.reduce((acc, atividade) => {
+        const grupo = acc.find((g) => g.formularioId === atividade.formularioId);
+        if (grupo) {
+          grupo.idsAtividades.push(atividade.id);
+        } else {
+          acc.push({
+            titulo: atividade.titulo,
+            formularioId: atividade.formularioId,
+            idsAtividades: [atividade.id],
+          });
+        }
+        return acc;
+      }, []);
 
       const workbook = new ExcelJS.Workbook();
       const worksheet = workbook.addWorksheet("Situação dos Planos");
+      const colunasAtividades = grupos.map((grupo, i) => ({
+        header: grupo.titulo,
+        key: `atividade_${i}`,
+        width: 22,
+      }));
       worksheet.columns = [
         { header: "Plano de Trabalho", key: "plano", width: 35 },
         { header: "Orientador(es)", key: "orientadores", width: 30 },
@@ -674,13 +695,24 @@ const TabelaRegistroAtividade = ({ params }) => {
         { header: "Status Participação (Aluno)", key: "statusParticipacao", width: 24 },
         { header: "Vinculado a Submissão em Evento", key: "submissao", width: 30 },
         { header: "Justificativa de Ausência", key: "justificativa", width: 28 },
+        ...colunasAtividades,
       ];
 
       planosExport.forEach((plano) => {
         const { submissao, justificativa } = plano.apresentacao || {};
         const alunosDetalhes = plano.alunosDetalhes || [];
 
+        const statusAtividades = {};
+        grupos.forEach((grupo, i) => {
+          const id = grupo.idsAtividades.find((id) => plano.registros?.[id]);
+          const registro = id !== undefined ? plano.registros[id] : null;
+          statusAtividades[`atividade_${i}`] = registro
+            ? STATUS_LABELS[registro.status] || registro.status
+            : "Pendente";
+        });
+
         worksheet.addRow({
+          ...statusAtividades,
           plano: plano.titulo,
           orientadores: (plano.orientadoresDetalhes || []).map((o) => o.nome).join("; "),
           emailOrientadores: (plano.orientadoresDetalhes || [])
