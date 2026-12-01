@@ -230,6 +230,33 @@ export const justificarApresentacaoPosEvento = async (tenantSlug, idEvento, idPl
   }
 };
 
+// Justificativa recebida fora do sistema (e-mail, protocolo) e lançada pelo
+// gestor: nasce já aceita, por isso `motivo` (a origem) é obrigatório.
+export const lancarJustificativaComoGestor = async (eventoSlug, planoDeTrabalhoId, justificativa, motivo, comprovanteFile) => {
+  try {
+    const headers = getAuthHeadersClient();
+    if (!headers) return false;
+
+    const formData = new FormData();
+    formData.append("planoDeTrabalhoId", planoDeTrabalhoId);
+    formData.append("justificativa", justificativa);
+    formData.append("motivo", motivo);
+    if (comprovanteFile) {
+      formData.append("file", comprovanteFile);
+    }
+
+    const response = await req.post(
+      `/evenplic/evento/${eventoSlug}/justificativa-apresentacao/lancar`,
+      formData,
+      { headers: { ...headers, "Content-Type": "multipart/form-data" } }
+    );
+    return response.data;
+  } catch (error) {
+    console.error("Erro ao lançar justificativa como gestor:", error.message);
+    throw error;
+  }
+};
+
 export const validarJustificativaManualmente = async (eventoSlug, justificativaId, motivo) => {
   try {
     const headers = getAuthHeadersClient();
