@@ -15,6 +15,7 @@ import { Card } from "primereact/card";
 import { Toast } from "primereact/toast";
 import { MultiSelect } from "primereact/multiselect";
 import { InputText } from "primereact/inputtext";
+import { InputTextarea } from "primereact/inputtextarea";
 import { Dialog } from "primereact/dialog";
 import { Button } from "primereact/button";
 import ExcelJS from "exceljs";
@@ -25,7 +26,10 @@ import {
   getRegistrosAtividadesByAno,
   getRegistrosAtividadesExportByAno,
 } from "@/app/api/client/atividade";
-import { validarJustificativaManualmente } from "@/app/api/client/eventos";
+import {
+  validarJustificativaManualmente,
+  lancarJustificativaComoGestor,
+} from "@/app/api/client/eventos";
 import { abrirArquivoPrivado, urlDownloadJustificativa } from "@/app/api/client/arquivos";
 import {
   RiCheckLine,
@@ -66,6 +70,11 @@ const TabelaRegistroAtividade = ({ params }) => {
   const [justificativaSelecionada, setJustificativaSelecionada] = useState(null);
   const [motivoValidacao, setMotivoValidacao] = useState("");
   const [validando, setValidando] = useState(false);
+  const [planoParaLancar, setPlanoParaLancar] = useState(null);
+  const [lancamentoTexto, setLancamentoTexto] = useState("");
+  const [lancamentoMotivo, setLancamentoMotivo] = useState("");
+  const [lancamentoArquivo, setLancamentoArquivo] = useState(null);
+  const [lancando, setLancando] = useState(false);
   const [exportandoPendencias, setExportandoPendencias] = useState(false);
   const [exportandoSituacao, setExportandoSituacao] = useState(false);
   const statusOptions = [
@@ -462,8 +471,15 @@ const TabelaRegistroAtividade = ({ params }) => {
       );
     }
 
+    // Justificativa que chegou por fora do sistema (e-mail, protocolo): o gestor
+    // lança aqui mesmo. Vale tanto pro plano que ficou AUSENTE quanto pro que
+    // nunca submeteu resumo — só não faz sentido se já apresentou ou se já
+    // existe justificativa (nesse caso o caminho é assinar ou validar).
+    const podeLancarJustificativa =
+      !justificativa && submissao?.status !== "AVALIADA";
+
     if (!submissaoBadge && !justificativaBadge) {
-      return (
+      submissaoBadge = (
         <span className={`${styles.apresentacaoBadge} ${styles.apresentacaoNeutro}`}>
           <RiSubtractLine /> Sem apresentação
         </span>
@@ -474,8 +490,82 @@ const TabelaRegistroAtividade = ({ params }) => {
       <div className={styles.apresentacaoBadges}>
         {submissaoBadge}
         {justificativaBadge}
+        {podeLancarJustificativa && (
+          <span
+            className={`${styles.apresentacaoBadge} ${styles.apresentacaoNeutro} ${styles.apresentacaoClicavel}`}
+            onClick={() => abrirModalLancar(rowData)}
+            title="Lançar justificativa recebida por fora do sistema (e-mail, protocolo)"
+          >
+            <RiQuillPenLine /> Lançar justificativa
+          </span>
+        )}
       </div>
     );
+  };
+
+  const abrirModalLancar = (plano) => {
+    setPlanoParaLancar(plano);
+    setLancamentoTexto("");
+    setLancamentoMotivo("");
+    setLancamentoArquivo(null);
+  };
+
+  const fecharModalLancar = () => {
+    setPlanoParaLancar(null);
+    setLancamentoTexto("");
+    setLancamentoMotivo("");
+    setLancamentoArquivo(null);
+  };
+
+  // Lançamento pelo gestor: a justificativa já volta ACEITA da API (não há
+  // assinatura a esperar), então o estado local é atualizado direto.
+  const handleLancarJustificativa = async () => {
+    if (!lancamentoTexto.trim() || !lancamentoMotivo.trim() || !eventoObrigatorio) return;
+
+    setLancando(true);
+    try {
+      const resposta = await lancarJustificativaComoGestor(
+        eventoObrigatorio.slug,
+        planoParaLancar.id,
+        lancamentoTexto.trim(),
+        lancamentoMotivo.trim(),
+        lancamentoArquivo
+      );
+
+      const novaJustificativa = resposta?.justificativa;
+      setPlanos((prevPlanos) =>
+        prevPlanos.map((plano) =>
+          plano.id === planoParaLancar.id
+            ? {
+                ...plano,
+                apresentacao: {
+                  ...(plano.apresentacao || { submissao: null }),
+                  justificativa: novaJustificativa ?? { status: "ACEITA" },
+                },
+              }
+            : plano
+        )
+      );
+
+      toast.current?.show({
+        severity: "success",
+        summary: "Sucesso",
+        detail: "Justificativa lançada e aceita.",
+        life: 3000,
+      });
+      fecharModalLancar();
+    } catch (error) {
+      console.error("Erro ao lançar justificativa como gestor:", error);
+      toast.current?.show({
+        severity: "error",
+        summary: "Erro",
+        detail:
+          error.response?.data?.message || "Falha ao lançar a justificativa.",
+        life: 3000,
+      });
+    } finally {
+      setLancando(false);
+    }
   };
 
   const abrirModalValidar = (justificativa) => {
@@ -945,6 +1035,77 @@ const TabelaRegistroAtividade = ({ params }) => {
         )}
       </main>
 
+      <Dialog
+        header="Lançar justificativa de ausência"
+        visible={!!planoParaLancar}
+        style={{ width: "40vw" }}
+        onHide={fecharModalLancar}
+      >
+        {planoParaLancar && (
+          <div>
+            <p>
+              <strong>Plano:</strong> {planoParaLancar.titulo}
+            </p>
+            {eventoObrigatorio && (
+              <p>
+                <strong>Evento:</strong> {eventoObrigatorio.nomeEvento}
+              </p>
+            )}
+            <p className="mt-2 mb-1">
+              Use quando a justificativa chegou por fora do sistema (e-mail,
+              protocolo, atendimento). Ela entra já aceita, sem precisar de
+              assinatura do aluno nem do orientador, com registro de que foi a
+              gestão que lançou.
+            </p>
+            <InputTextarea
+              className="w-100"
+              rows={4}
+              value={lancamentoTexto}
+              onChange={(e) => setLancamentoTexto(e.target.value)}
+              placeholder="Texto da justificativa apresentada pelo aluno/orientador"
+              disabled={lancando}
+            />
+            <p className="mt-2 mb-1">
+              Origem do lançamento (fica no histórico do documento):
+            </p>
+            <InputText
+              className="w-100"
+              value={lancamentoMotivo}
+              onChange={(e) => setLancamentoMotivo(e.target.value)}
+              placeholder="Ex.: justificativa recebida por e-mail em 12/11/2026"
+              disabled={lancando}
+            />
+            <div className="mt-2">
+              <label className="p5">Comprovante em PDF (opcional):</label>
+              <input
+                type="file"
+                accept="application/pdf"
+                disabled={lancando}
+                onChange={(e) =>
+                  setLancamentoArquivo(e.target.files?.[0] || null)
+                }
+              />
+            </div>
+            <div className="flex justify-content-end gap-2 mt-3">
+              <Button
+                label="Cancelar"
+                severity="secondary"
+                onClick={fecharModalLancar}
+                disabled={lancando}
+              />
+              <Button
+                label={lancando ? "Lançando..." : "Lançar e aceitar"}
+                onClick={handleLancarJustificativa}
+                disabled={
+                  lancando ||
+                  !lancamentoTexto.trim() ||
+                  !lancamentoMotivo.trim()
+                }
+              />
+            </div>
+          </div>
+        )}
+      </Dialog>
       <Dialog
         header="Validar justificativa manualmente"
         visible={!!justificativaSelecionada}

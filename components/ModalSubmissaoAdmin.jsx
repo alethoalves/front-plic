@@ -746,6 +746,12 @@ const Modal = ({ isOpen, onClose, eventoSlug, idSubmissao, onDataUpdated }) => {
                               : " (assinada pelo orientador)")
                           : "Aguardando assinatura do orientador"}
                       </p>
+                      {justificativa.motivoValidacaoManual && (
+                        <p className="p5">
+                          <strong>Registro do gestor: </strong>
+                          {justificativa.motivoValidacaoManual}
+                        </p>
+                      )}
                       <p>{justificativa.justificativa}</p>
                       {justificativa.anexoUrl && (
                         <p>
