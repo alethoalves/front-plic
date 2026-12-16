@@ -337,6 +337,7 @@ const DocumentoDetailPage = ({ params }) => {
       console.error("Erro ao salvar formulário:", error);
       const errorMessage =
         error.response?.data?.message || "Erro ao salvar formulário.";
+      showToast("error", "Erro", errorMessage);
     } finally {
       setLoading(false);
     }
