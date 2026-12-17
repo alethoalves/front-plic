@@ -88,6 +88,16 @@ export const getPremiacoes = async (eventoSlug) => {
     throw error;
   }
 };
+// { disponivel, titulo, pdf: { url, volumes, zipUrl, ... }, docx: { url } }
+export const getAnaisPublicos = async (eventoSlug) => {
+  try {
+    const response = await req.get(`/evenplic/getAnais/${eventoSlug}`);
+    return response.data;
+  } catch (error) {
+    console.error("Erro ao chamar a API:", error.message);
+    throw error;
+  }
+};
 export const deleteSubmissaoByUser = async (submissaoId, cpf) => {
   try {
     const response = await req.delete(

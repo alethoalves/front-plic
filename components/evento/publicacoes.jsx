@@ -2,13 +2,22 @@
 
 import Link from "next/link";
 import styles from "./publicacoes.module.scss";
-import { RiEyeLine, RiGroupLine, RiSearchLine } from "@remixicon/react";
+import {
+  RiDownloadLine,
+  RiEyeLine,
+  RiGroupLine,
+  RiSearchLine,
+} from "@remixicon/react";
 import NoData from "@/components/NoData";
 import { EventoNav } from "./EventoNav";
 import { useEffect, useState } from "react";
 import { Checkbox } from "primereact/checkbox";
 import { InputText } from "primereact/inputtext";
-import { getFiltros, getPublicacoes } from "@/app/api/client/eventos";
+import {
+  getAnaisPublicos,
+  getFiltros,
+  getPublicacoes,
+} from "@/app/api/client/eventos";
 import { formatarData, formatarHora } from "@/lib/formatarDatas";
 import { getInstituicaoSigla } from "@/lib/instituicaoDisplay";
 
@@ -21,6 +30,14 @@ export const Publicacoes = ({ eventoRoot, evento, programacao, params }) => {
   const [filteredPublicacoes, setFilteredPublicacoes] = useState([]);
   const [loadingPublicacoes, setLoadingPublicacoes] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
+  const [anais, setAnais] = useState(null);
+
+  // Os anais são opcionais: se falhar ou não existir, a página segue sem o bloco.
+  useEffect(() => {
+    getAnaisPublicos(evento.slug)
+      .then((dados) => setAnais(dados?.disponivel ? dados : null))
+      .catch(() => setAnais(null));
+  }, [evento.slug]);
 
   useEffect(() => {
     const carregarDados = async () => {
@@ -232,6 +249,52 @@ export const Publicacoes = ({ eventoRoot, evento, programacao, params }) => {
           <span className={styles.eventoEyebrow}>Publicações</span>
           <h1 className="h-editorial">{evento.nomeEvento}</h1>
         </div>
+
+        {anais && (
+          <div className={`${styles.eventoCard} ${styles.anaisCard} mb-3`}>
+            <span className={styles.eventoEyebrow}>Anais</span>
+            <h2 className={styles.anaisTitulo}>{anais.titulo}</h2>
+            <ul className={styles.anaisLista}>
+              {anais.pdf?.url && (
+                <li>
+                  <a href={anais.pdf.url} target="_blank" rel="noopener noreferrer">
+                    <RiDownloadLine /> PDF
+                    {anais.pdf.totalPaginas
+                      ? ` · ${anais.pdf.totalPaginas.toLocaleString("pt-BR")} páginas`
+                      : ""}
+                  </a>
+                </li>
+              )}
+              {anais.pdf?.volumes?.map((volume) => (
+                <li key={volume.url}>
+                  <a href={volume.url} target="_blank" rel="noopener noreferrer">
+                    <RiDownloadLine /> Volume {volume.numero} · {volume.nome}
+                    {volume.paginas
+                      ? ` · ${volume.paginas.toLocaleString("pt-BR")} páginas`
+                      : ""}
+                    {volume.trabalhos
+                      ? ` · ${volume.trabalhos.toLocaleString("pt-BR")} trabalhos`
+                      : ""}
+                  </a>
+                </li>
+              ))}
+              {anais.pdf?.zipUrl && (
+                <li>
+                  <a href={anais.pdf.zipUrl} rel="noopener noreferrer">
+                    <RiDownloadLine /> Todos os volumes (.zip)
+                  </a>
+                </li>
+              )}
+              {anais.docx?.url && (
+                <li>
+                  <a href={anais.docx.url} rel="noopener noreferrer">
+                    <RiDownloadLine /> Word (.docx)
+                  </a>
+                </li>
+              )}
+            </ul>
+          </div>
+        )}
 
         <div className={`${styles.searchBox} mb-3`}>
           <div className="p-inputgroup">
