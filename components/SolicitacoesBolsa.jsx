@@ -894,7 +894,14 @@ export default function SolicitacoesBolsa() {
             const naoCriadas = Math.max(0, disponibilizadas - criadas);
             const alocadas =
               cota.Bolsa?.filter((b) => b?.SolicitacaoBolsa).length || 0;
-            const naoAlocadas = Math.max(0, criadas - alocadas);
+            // Bolsas criadas além do total disponibilizado e sem aluno:
+            // ficam arquivadas (a alocação já é barrada por quantidadeBolsas).
+            // Para reutilizá-las, basta aumentar a quantidade da cota.
+            const arquivadas = Math.max(
+              0,
+              criadas - Math.max(disponibilizadas, alocadas)
+            );
+            const naoAlocadas = Math.max(0, criadas - alocadas - arquivadas);
 
             const documentosExigidos = cota.documentosExigidos || [];
             const templatesDisponiveis = documentoTemplates.filter(
@@ -963,6 +970,13 @@ export default function SolicitacoesBolsa() {
                     <p>
                       <strong>Não alocadas:</strong> {naoAlocadas}
                     </p>
+                    {arquivadas > 0 && (
+                      <p
+                        title="Bolsas criadas além do total disponibilizado. Aumente a quantidade da cota para reutilizá-las."
+                      >
+                        <strong>Arquivadas:</strong> {arquivadas}
+                      </p>
+                    )}
                   </div>
                 </div>
 

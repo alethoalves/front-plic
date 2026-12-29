@@ -423,9 +423,15 @@ const Page = ({ params }) => {
             const bolsasAlocadas =
               cota.Bolsa?.filter((b) => b?.SolicitacaoBolsa !== null).length ||
               0;
+            // Criadas além do total disponibilizado e sem aluno: arquivadas.
+            // Para reutilizá-las, basta aumentar a quantidade da cota.
+            const bolsasArquivadas = Math.max(
+              0,
+              bolsasCriadas - Math.max(bolsasDisponibilizadas, bolsasAlocadas)
+            );
             const bolsasNaoAlocadas = Math.max(
               0,
-              bolsasCriadas - bolsasAlocadas
+              bolsasCriadas - bolsasAlocadas - bolsasArquivadas
             );
 
             return (
@@ -449,6 +455,13 @@ const Page = ({ params }) => {
                     <p>
                       <strong>Não alocadas:</strong> {bolsasNaoAlocadas}
                     </p>
+                    {bolsasArquivadas > 0 && (
+                      <p
+                        title="Bolsas criadas além do total disponibilizado. Aumente a quantidade da cota para reutilizá-las."
+                      >
+                        <strong>Arquivadas:</strong> {bolsasArquivadas}
+                      </p>
+                    )}
                   </div>
 
                   <div className={styles.cotaActions}>
